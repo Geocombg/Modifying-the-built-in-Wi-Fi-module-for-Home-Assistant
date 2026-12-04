@@ -28,48 +28,40 @@ ota:
   - platform: esphome
 
 # ==============================================================================
-# BLUETOOTH PROXY (за Home Assistant BLE устройства и BMS мониторинг)
-# ==============================================================================
-esp32_ble_tracker:
-  scan_parameters:
-    # Намален duty cycle, за да остава достатъчно радио време за Wi-Fi пакета
-    interval: 1100ms
-    window: 110ms
-    active: true
-
-bluetooth_proxy:
-  active: true
-
-# ==============================================================================
 # СВЕТОДИОДИ НА ПЛАТКАТА (NET и SRV)
 # ==============================================================================
 output:
   - platform: gpio
     id: led_srv_pin
     pin:
-      number: GPIO3 # Пин D2 на XIAO ESP32-S3
-      inverted: false
+      number: GPIO1 # Пин D2 на XIAO ESP32-S3
+      inverted: true
+
+  - platform: gpio
+    id: led_net_pin
+    pin:
+      number: GPIO2 # Пин D1 на XIAO ESP32-S3
+      inverted: true
 
 light:
-  # SRV светодиод -> светва при активна Modbus комуникация с инвертора
+  # SRV светодиод -> свети при активна Modbus комуникация с инвертора
   - platform: binary
     name: "Inverter SRV LED"
     id: led_srv
     output: led_srv_pin
     internal: true
 
-  # NET светодиод -> свети постоянно при връзка с Wi-Fi и Home Assistant, мига при проблем
-  - platform: status_led
+  # NET светодиод -> свети постоянно при връзка с Wi-Fi и Home Assistant
+  - platform: binary
     name: "Inverter NET LED"
     id: led_net
-    pin:
-      number: GPIO2 # Пин D1 на XIAO ESP32-S3
-      inverted: false
+    output: led_net_pin
     internal: true
 
 interval:
   - interval: 2s
     then:
+      # Проверка за Wi-Fi и Home Assistant (NET LED)
       - if:
           condition:
             and:
@@ -79,7 +71,14 @@ interval:
             - light.turn_on: led_net
           else:
             - light.turn_off: led_net
-
+      # Проверка за връзка с инвертора (SRV LED) - базирана на реален сензор
+      - if:
+          condition:
+            lambda: 'return !isnan(id(ac_power).state);'
+          then:
+            - light.turn_on: led_srv
+          else:
+            - light.turn_off: led_srv
 
 # ==============================================================================
 # MODBUS RTU КОМУНИКАЦИЯ (9600 bps през вътрешния порт)
@@ -101,7 +100,7 @@ modbus_controller:
   - id: anenji
     address: 0x01
     modbus_id: modbus1
-    update_interval: 15s
+    update_interval: 17s
     on_online:
       then:
         - light.turn_on: led_srv
